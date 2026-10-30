@@ -87,6 +87,25 @@ const handleDelete = (id: number) => {
     }
   )
 }
+const isSyncing = ref(false)
+const handleSyncSister = async () => {
+  if (!props.nik) return
+  isSyncing.value = true
+  try {
+    const res = await $fetch<any>('/api/kepegawaian/sister/sync', {
+      method: 'POST',
+      body: { nik: props.nik }
+    })
+    if (res.success) {
+      showAlert(res.message || 'Riwayat kepangkatan berhasil disinkronkan dari SISTER Dikti!', 'success')
+      emit('refresh')
+    }
+  } catch (err: any) {
+    showAlert(err?.data?.message || err?.message || 'Gagal menyinkronkan data dari SISTER Dikti', 'error')
+  } finally {
+    isSyncing.value = false
+  }
+}
 </script>
 
 <template>
@@ -100,9 +119,21 @@ const handleDelete = (id: number) => {
 
     <div class="section-header">
       <h4>Riwayat Pangkat & Golongan</h4>
-      <button @click="isFormOpen ? resetForm() : (isFormOpen = true)" class="btn-add">
-        {{ isFormOpen ? 'Batal' : '+ Tambah Pangkat' }}
-      </button>
+      <div class="header-actions">
+        <button 
+          @click="handleSyncSister" 
+          :disabled="isSyncing" 
+          class="btn-sister-sync"
+          title="Tarik & sinkronkan data kepangkatan langsung dari SISTER Dikti"
+        >
+          <span v-if="isSyncing" class="spinner-small"></span>
+          <span v-else>🏛️</span>
+          {{ isSyncing ? 'Menyinkronkan...' : 'Sinkron SISTER' }}
+        </button>
+        <button @click="isFormOpen ? resetForm() : (isFormOpen = true)" class="btn-add">
+          {{ isFormOpen ? 'Batal' : '+ Tambah Pangkat' }}
+        </button>
+      </div>
     </div>
 
     <div v-if="isFormOpen" class="form-card mb-6">
@@ -174,6 +205,41 @@ const handleDelete = (id: number) => {
 <style scoped>
 .pangkat-section { padding: 0.5rem; }
 .section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+.header-actions { display: flex; align-items: center; gap: 0.75rem; }
+.btn-sister-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+  color: #fff;
+  border: none;
+  padding: 0.6rem 1.15rem;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.25);
+}
+.btn-sister-sync:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 15px rgba(124, 58, 237, 0.35);
+}
+.btn-sister-sync:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.spinner-small {
+  width: 13px;
+  height: 13px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
 .section-header h4 { font-size: 1.2rem; font-weight: 800; color: #1e293b; }
 
 .btn-add { background: #6366f1; color: white; border: none; padding: 0.6rem 1.25rem; border-radius: 10px; font-weight: 700; cursor: pointer; transition: 0.3s; }

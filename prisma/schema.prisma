@@ -190,10 +190,10 @@ model users_groups {
 
 model tmst_dosen {
   nik                          String    @id @db.VarChar(20)
-  nidn                         String?   @db.VarChar(10)
+  nidn                         String?   @db.VarChar(50)
   nuptk                        String?   @db.VarChar(50)
   kode_program_studi           String?   @db.Char(5)
-  nama_dosen                   String?   @db.VarChar(100)
+  nama_dosen                   String?   @db.VarChar(255)
   nomor_ktp                    String?   @db.VarChar(25)
   agama                        String?   @db.VarChar(255)
   gelar_akademik_depan         String?   @db.VarChar(30)
@@ -207,13 +207,16 @@ model tmst_dosen {
   kode_jenjang_pendidikan      Int?
   kode_jabatan_akademik        String?   @db.Char(1)
   alamat                       String?   @db.VarChar(255)
-  no_sertifikasi_dosen         String?   @db.Char(11)
+  no_sertifikasi_dosen         String?   @db.VarChar(255)
   tgl_keluar_sertifikasi_dosen DateTime? @db.Date
   telepon                      String?   @db.VarChar(50)
   upload_ktp                   String?   @db.VarChar(50)
   pp                           String?   @db.VarChar(255)
   nama_ibu_kandung             String?   @db.VarChar(100)
   tgl_selesai_studi            DateTime? @db.Date
+  id_sdm_sister                String?   @db.VarChar(100)
+  last_synced_sister           DateTime? @db.Timestamp(0)
+  sister_sync_status           String?   @db.VarChar(50)
 
   @@index([kode_program_studi], map: "tmst_dosen_FK_tmst_dosen_tmst_program_studi")
   @@index([kode_jabatan_akademik], map: "tmst_dosen_FK_tmst_dosen_tref_jabatan_akademik")
@@ -267,8 +270,8 @@ model riwayat_pendidikan_dosen {
   id              Int       @id @default(autoincrement())
   nik             String?   @db.VarChar(100)
   id_pendidikan   String?   @db.VarChar(100)
-  asal_pendidikan String?   @db.VarChar(100)
-  tahun_lulus     String?   @db.VarChar(100)
+  asal_pendidikan String?   @db.VarChar(255)
+  tahun_lulus     String?   @db.VarChar(50)
   upload_ijazah   String?   @db.VarChar(255)
   last_upload     DateTime? @db.Timestamp(0)
 
@@ -403,3 +406,67 @@ model survei_tendik {
   saran_perbaikan    String?  @db.Text
   created_at         DateTime @default(now()) @db.Timestamp(0)
 }
+
+model riwayat_penelitian_dosen {
+  id                    Int       @id @default(autoincrement())
+  nik                   String?   @db.VarChar(100)
+  id_penelitian_sister  String?   @db.VarChar(100)
+  judul                 String?   @db.Text
+  tahun                 String?   @db.VarChar(50)
+  skema                 String?   @db.Text
+  peran                 String?   @db.VarChar(255)
+  sumber_dana           String?   @db.VarChar(255)
+  dana                  Decimal?  @db.Decimal(15, 2)
+  last_synced           DateTime? @db.Timestamp(0)
+
+  @@index([nik])
+}
+
+model riwayat_pengabdian_dosen {
+  id                    Int       @id @default(autoincrement())
+  nik                   String?   @db.VarChar(100)
+  id_pengabdian_sister  String?   @db.VarChar(100)
+  judul                 String?   @db.Text
+  tahun                 String?   @db.VarChar(50)
+  skema                 String?   @db.Text
+  peran                 String?   @db.VarChar(255)
+  sumber_dana           String?   @db.VarChar(255)
+  dana                  Decimal?  @db.Decimal(15, 2)
+  last_synced           DateTime? @db.Timestamp(0)
+
+  @@index([nik])
+}
+
+model riwayat_publikasi_dosen {
+  id                    Int       @id @default(autoincrement())
+  nik                   String?   @db.VarChar(100)
+  id_publikasi_sister   String?   @db.VarChar(100)
+  judul                 String?   @db.Text
+  kategori              String?   @db.VarChar(255)
+  nama_jurnal           String?   @db.Text
+  tahun                 String?   @db.VarChar(50)
+  doi                   String?   @db.VarChar(255)
+  issn                  String?   @db.VarChar(100)
+  url                   String?   @db.Text
+  last_synced           DateTime? @db.Timestamp(0)
+
+  @@index([nik])
+}
+
+model riwayat_bkd_dosen {
+  id                    Int       @id @default(autoincrement())
+  nik                   String?   @db.VarChar(100)
+  tahun_ajaran          String?   @db.VarChar(20)
+  semester              String?   @db.VarChar(10)
+  status_bkd            String?   @db.VarChar(50)
+  sks_pendidikan        Float?
+  sks_penelitian        Float?
+  sks_pengabdian        Float?
+  sks_penunjang         Float?
+  total_sks             Float?
+  kesimpulan            String?   @db.VarChar(100)
+  last_synced           DateTime? @db.Timestamp(0)
+
+  @@index([nik])
+}
+

@@ -67,7 +67,23 @@ export default defineEventHandler(async (event) => {
 
       if (dosen) {
         // Manually fetch related data
-        const [jabatanRaw, pendidikan, pelatihan, keluarga, pengangkatan, pajak, askes, jafung, pangkat, sertifikasi] = await Promise.all([
+        const [
+          jabatanRaw,
+          pendidikan,
+          pelatihan,
+          keluarga,
+          pengangkatan,
+          pajak,
+          askes,
+          jafung,
+          pangkat,
+          sertifikasi,
+          penelitian,
+          pengabdian,
+          publikasi,
+          bkd,
+          pendidikanDosenRaw
+        ] = await Promise.all([
           prisma.$queryRaw`
             SELECT rj.*, tj.nama_jabatan, tb.nama_biro 
             FROM riwayat_jabatan rj 
@@ -85,10 +101,20 @@ export default defineEventHandler(async (event) => {
           // @ts-ignore
           prisma.riwayat_jafung.findMany({ where: { nik } }),
           prisma.tmst_pangkat.findMany({ where: { nik } }),
-          prisma.tmst_sertifikasi.findMany({ where: { nik } })
+          prisma.tmst_sertifikasi.findMany({ where: { nik } }),
+          prisma.riwayat_penelitian_dosen.findMany({ where: { nik }, orderBy: { id: 'desc' } }),
+          prisma.riwayat_pengabdian_dosen.findMany({ where: { nik }, orderBy: { id: 'desc' } }),
+          prisma.riwayat_publikasi_dosen.findMany({ where: { nik }, orderBy: { id: 'desc' } }),
+          prisma.riwayat_bkd_dosen.findMany({ where: { nik }, orderBy: { id: 'desc' } }),
+          prisma.riwayat_pendidikan_dosen.findMany({ where: { nik } })
         ])
 
         const jabatan: any = jabatanRaw
+        const pendidikanDosenList = (pendidikanDosenRaw || []).map((p: any) => ({
+          ...p,
+          id_pendidikan: Number(p.id_pendidikan) || p.id_pendidikan
+        }))
+        const mergedPendidikan = pendidikanDosenList.length > 0 ? pendidikanDosenList : pendidikan
         const unitRes: any = await prisma.$queryRaw`
           SELECT 
             COALESCE(
@@ -113,7 +139,7 @@ export default defineEventHandler(async (event) => {
           type: 'dosen',
           nama: dosen.nama_dosen,
           riwayat_jabatan: jabatan,
-          riwayat_pendidikan: pendidikan,
+          riwayat_pendidikan: mergedPendidikan,
           riwayat_pelatihan: pelatihan,
           riwayat_keluarga: keluarga,
           riwayat_pengangkatan: pengangkatan,
@@ -121,7 +147,11 @@ export default defineEventHandler(async (event) => {
           tmst_askes: askes,
           riwayat_jafung: jafung,
           riwayat_pangkat: pangkat,
-          riwayat_sertifikasi: sertifikasi
+          riwayat_sertifikasi: sertifikasi,
+          riwayat_penelitian: penelitian,
+          riwayat_pengabdian: pengabdian,
+          riwayat_publikasi: publikasi,
+          riwayat_bkd: bkd
         }
       }
     }

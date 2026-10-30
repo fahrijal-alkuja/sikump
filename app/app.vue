@@ -5,5 +5,6 @@
       <NuxtPage />
     </NuxtLayout>
     <UiModernAlert />
+    <UiModernConfirm />
   </div>
 </template>

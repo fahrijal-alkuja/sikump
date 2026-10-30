@@ -11,6 +11,26 @@ const { data: employeeData, pending, refresh } = await useFetch<any>(`/api/kepeg
 
 const activeTab = ref('profil')
 const showEditModal = ref(false)
+const showSisterModal = ref(false)
+const syncingSisterTab = ref(false)
+
+const handleQuickSisterSync = async () => {
+  syncingSisterTab.value = true
+  try {
+    const res = await $fetch<any>('/api/kepegawaian/sister/sync', {
+      method: 'POST',
+      body: { nik }
+    })
+    if (res.success) {
+      showAlert(res.message, 'success')
+      await refresh()
+    }
+  } catch (err: any) {
+    showAlert(err?.data?.message || 'Gagal sinkronisasi SISTER', 'error')
+  } finally {
+    syncingSisterTab.value = false
+  }
+}
 
 const handleEditSuccess = () => {
   showEditModal.value = false
@@ -19,6 +39,7 @@ const handleEditSuccess = () => {
 
 const tabs = [
   { id: 'profil', label: 'Profil' },
+  { id: 'sister_tridharma', label: 'Tri Dharma & BKD 🏛️' },
   { id: 'resume', label: 'Resume Professional' },
   { id: 'jabatan', label: 'Jabatan Struktural' },
   { id: 'jafung', label: 'Jabatan Akademik' },
@@ -38,15 +59,17 @@ const handleDeleteEmployee = async () => {
         'Apakah Anda yakin ingin menghapus data pegawai ini beserta seluruh riwayatnya? Tindakan ini bersifat permanen.',
         async () => {
             try {
-                const res = await $fetch<any>(`/api/kepegawaian/${nik}/profile`, { method: 'DELETE' })
+                const res = await $fetch<any>(`/api/kepegawaian/${nik}`, { method: 'DELETE' })
                 if (res.success) {
-                    showAlert('Data pegawai berhasil dihapus', 'success')
+                    showAlert(res.message || 'Data pegawai berhasil dihapus', 'success')
                     const target = (employeeData.value.data.type === 'dosen' || employeeData.value.data.ikatan_kerja === '1') ? '/kepegawaian/dosen' : '/kepegawaian/tendik'
                     router.push(target)
                 } else {
                     showAlert(res.message, 'error')
                 }
-            } catch (e) { showAlert('Gagal menghapus data', 'error') }
+            } catch (e: any) { 
+                showAlert(e?.data?.message || 'Gagal menghapus data', 'error') 
+            }
         }
     )
 }
@@ -137,27 +160,174 @@ const getJafungName = (code: string | number) => {
 
         <!-- Tab Contents -->
         <div class="tab-content-wrapper">
-          <!-- Profil Section -->
-        <div v-if="activeTab === 'profil'" class="profil-sections-container">
-          <!-- Sister Integrity Check for Dosen -->
-          <UiSisterIntegrity v-if="employeeData.data.nidn" :employee="employeeData.data" class="mx-auto max-w-5xl mb-12" />
-          
-          <!-- Promotion Readiness for Dosen -->
-          <UiPromotionReadiness v-if="employeeData.data.nidn" :employee="employeeData.data" class="mx-auto max-w-5xl mb-12" />
+          <!-- SISTER Diff & Sync Modal -->
+          <SisterDiffModal
+            :show="showSisterModal"
+            :nik="nik"
+            :dosen-name="employeeData.data.nama || employeeData.data.nama_dosen"
+            @update:show="showSisterModal = $event"
+            @synced="refresh"
+          />
 
-          <!-- Study Expiry Alert -->
-          <div v-if="employeeData.data.status_aktif === '2' && employeeData.data.tgl_selesai_studi" class="study-alert mx-auto max-w-5xl mb-12">
-             <div class="alert-content">
-                <span class="icon">🎓</span> 
-                <div>
-                   <h4>Peringatan Masa Tugas Belajar</h4>
-                   <p>Masa tugas belajar dosen ini berakhir pada <strong>{{ new Date(employeeData.data.tgl_selesai_studi).toLocaleDateString() }}</strong>. Mohon segera cek progres kelulusannya.</p>
-                </div>
-             </div>
+          <!-- Profil Section -->
+          <div v-if="activeTab === 'profil'" class="profil-sections-container">
+            <!-- Sister Integrity Check for Dosen -->
+            <UiSisterIntegrity 
+              v-if="employeeData.data.nidn" 
+              :employee="employeeData.data" 
+              @inspect="showSisterModal = true"
+              @sync="handleQuickSisterSync"
+              class="mx-auto max-w-5xl mb-12" 
+            />
+            
+            <!-- Promotion Readiness for Dosen -->
+            <UiPromotionReadiness v-if="employeeData.data.nidn" :employee="employeeData.data" class="mx-auto max-w-5xl mb-12" />
+
+            <!-- Study Expiry Alert -->
+            <div v-if="employeeData.data.status_aktif === '2' && employeeData.data.tgl_selesai_studi" class="study-alert mx-auto max-w-5xl mb-12">
+               <div class="alert-content">
+                  <span class="icon">🎓</span> 
+                  <div>
+                     <h4>Peringatan Masa Tugas Belajar</h4>
+                     <p>Masa tugas belajar dosen ini berakhir pada <strong>{{ new Date(employeeData.data.tgl_selesai_studi).toLocaleDateString() }}</strong>. Mohon segera cek progres kelulusannya.</p>
+                  </div>
+               </div>
+            </div>
+
+            <KepegawaianProfileSection :employee="employeeData.data" @refresh="refresh" />
           </div>
 
-          <KepegawaianProfileSection :employee="employeeData.data" @refresh="refresh" />
-        </div>
+          <!-- SISTER Tri Dharma & BKD Section -->
+          <div v-if="activeTab === 'sister_tridharma'" class="sister-tridharma-container">
+            <!-- Header Banner -->
+            <div class="sister-banner glass-card">
+              <div class="banner-left">
+                <div class="badge-kemdiktisaintek">SISTER DIKTI WS 1.0</div>
+                <h3>Portofolio Tri Dharma & Rekap BKD</h3>
+                <p class="subtitle-text">
+                  Data penelitan, pengabdian masyarakat, publikasi ilmiah, dan evaluasi Beban Kerja Dosen terintegrasi dari pangkalan data nasional.
+                </p>
+                <div class="sync-meta">
+                  <span>ID SDM: <code>{{ employeeData.data.id_sdm_sister || employeeData.data.nidn || '-' }}</code></span>
+                  <span>•</span>
+                  <span>Terakhir Sinkron: <strong>{{ employeeData.data.last_synced_sister ? new Date(employeeData.data.last_synced_sister).toLocaleString('id-ID') : 'Belum Sinkron' }}</strong></span>
+                </div>
+              </div>
+              <div class="banner-right flex items-center gap-3">
+                <button 
+                  class="btn-sync-tab-quick" 
+                  @click="handleQuickSisterSync" 
+                  :disabled="syncingSisterTab"
+                  title="Tarik langsung pembaruan Tri Dharma & Status BKD dari SISTER"
+                >
+                  <span v-if="syncingSisterTab" class="spinner-sm"></span>
+                  <span v-else>🔄</span>
+                  <span>{{ syncingSisterTab ? 'Menyinkronkan SISTER...' : 'Sinkronkan BKD & Tri Dharma' }}</span>
+                </button>
+                <button class="btn-primary-lux" @click="showSisterModal = true">
+                  ⚡ Inspeksi Komparasi
+                </button>
+              </div>
+            </div>
+
+            <!-- Grid Tri Dharma -->
+            <div class="tridharma-columns">
+              <!-- Penelitian -->
+              <div class="glass-card tridharma-box">
+                <div class="box-header">
+                  <h4>🔬 Riwayat Penelitian ({{ employeeData.data.riwayat_penelitian?.length || 0 }})</h4>
+                </div>
+                <div class="box-body">
+                  <div v-if="!employeeData.data.riwayat_penelitian?.length" class="empty-hint">
+                    Belum ada data penelitian tersinkronisasi dari SISTER.
+                  </div>
+                  <div v-else class="record-list">
+                    <div v-for="item in employeeData.data.riwayat_penelitian" :key="item.id" class="record-card">
+                      <div class="record-title">{{ item.judul }}</div>
+                      <div class="record-details">
+                        <span class="tag-skema">{{ item.skema }}</span>
+                        <span>Tahun: {{ item.tahun }}</span>
+                        <span>Peran: {{ item.peran }}</span>
+                        <span v-if="item.dana">Dana: Rp {{ Number(item.dana).toLocaleString('id-ID') }}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Pengabdian -->
+              <div class="glass-card tridharma-box">
+                <div class="box-header">
+                  <h4>🤝 Pengabdian Masyarakat ({{ employeeData.data.riwayat_pengabdian?.length || 0 }})</h4>
+                </div>
+                <div class="box-body">
+                  <div v-if="!employeeData.data.riwayat_pengabdian?.length" class="empty-hint">
+                    Belum ada data pengabdian masyarakat tersinkronisasi dari SISTER.
+                  </div>
+                  <div v-else class="record-list">
+                    <div v-for="item in employeeData.data.riwayat_pengabdian" :key="item.id" class="record-card">
+                      <div class="record-title">{{ item.judul }}</div>
+                      <div class="record-details">
+                        <span class="tag-skema">{{ item.skema }}</span>
+                        <span>Tahun: {{ item.tahun }}</span>
+                        <span>Peran: {{ item.peran }}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Publikasi Ilmiah -->
+              <div class="glass-card tridharma-box">
+                <div class="box-header">
+                  <h4>📖 Publikasi & Karya Ilmiah ({{ employeeData.data.riwayat_publikasi?.length || 0 }})</h4>
+                </div>
+                <div class="box-body">
+                  <div v-if="!employeeData.data.riwayat_publikasi?.length" class="empty-hint">
+                    Belum ada publikasi ilmiah tersinkronisasi dari SISTER.
+                  </div>
+                  <div v-else class="record-list">
+                    <div v-for="item in employeeData.data.riwayat_publikasi" :key="item.id" class="record-card">
+                      <div class="record-title">{{ item.judul }}</div>
+                      <div class="record-details">
+                        <span class="tag-jurnal">{{ item.nama_jurnal }} ({{ item.tahun }})</span>
+                        <span v-if="item.doi">DOI: {{ item.doi }}</span>
+                        <a v-if="item.url" :href="item.url" target="_blank" class="link-external">Buka Dokumen ↗</a>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Layanan BKD -->
+              <div class="glass-card tridharma-box">
+                <div class="box-header">
+                  <h4>⚖️ Riwayat Beban Kerja Dosen (BKD)</h4>
+                </div>
+                <div class="box-body">
+                  <div v-if="!employeeData.data.riwayat_bkd?.length" class="empty-hint">
+                    Belum ada rekap BKD tersinkronisasi dari SISTER.
+                  </div>
+                  <div v-else class="record-list">
+                    <div v-for="b in employeeData.data.riwayat_bkd" :key="b.id" class="record-card bkd-card">
+                      <div class="bkd-meta">
+                        <span class="semester-title">{{ b.tahun_ajaran }} - Semester {{ b.semester }}</span>
+                        <span :class="['badge-status-bkd', b.status_bkd === 'M' || b.kesimpulan === 'Memenuhi' ? 'status-m' : 'status-tm']">
+                          {{ b.kesimpulan || (b.status_bkd === 'M' ? 'MEMENUHI' : 'BELUM MEMENUHI') }}
+                        </span>
+                      </div>
+                      <div class="sks-breakdown">
+                        <span>Pendidikan: <strong>{{ b.sks_pendidikan || 0 }} SKS</strong></span>
+                        <span>Penelitian: <strong>{{ b.sks_penelitian || 0 }} SKS</strong></span>
+                        <span>Pengabdian: <strong>{{ b.sks_pengabdian || 0 }} SKS</strong></span>
+                        <span>Total: <strong>{{ b.total_sks || 0 }} SKS</strong></span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
 
           <!-- Resume Section -->
           <div v-if="activeTab === 'resume'">
@@ -483,4 +653,234 @@ const getJafungName = (code: string | number) => {
 .mx-auto { margin-left: auto; margin-right: auto; }
 .max-w-5xl { max-width: 1100px; }
 .mb-12 { margin-bottom: 3rem; }
+
+/* SISTER Tri Dharma Styles */
+.sister-tridharma-container {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+.sister-banner {
+  padding: 2rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(240, 244, 255, 0.95) 100%);
+  border: 1px solid rgba(99, 102, 241, 0.2);
+}
+
+.badge-kemdiktisaintek {
+  display: inline-block;
+  background: rgba(99, 102, 241, 0.1);
+  color: #4f46e5;
+  font-size: 0.75rem;
+  font-weight: 800;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  margin-bottom: 0.5rem;
+  text-transform: uppercase;
+}
+
+.sister-banner h3 {
+  font-size: 1.4rem;
+  font-weight: 900;
+  color: #0f172a;
+  margin: 0 0 0.25rem;
+}
+
+.subtitle-text {
+  font-size: 0.875rem;
+  color: #64748b;
+  max-width: 650px;
+  margin: 0 0 0.75rem;
+}
+
+.sync-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: #475569;
+}
+
+.sync-meta code {
+  background: #e2e8f0;
+  padding: 0.15rem 0.4rem;
+  border-radius: 4px;
+  font-family: monospace;
+}
+
+.tridharma-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(480px, 1fr));
+  gap: 1.5rem;
+}
+
+.tridharma-box {
+  padding: 1.5rem;
+}
+
+.box-header {
+  border-bottom: 1px solid #f1f5f9;
+  padding-bottom: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.box-header h4 {
+  font-size: 1rem;
+  font-weight: 800;
+  color: #1e293b;
+  margin: 0;
+}
+
+.empty-hint {
+  text-align: center;
+  padding: 2rem 1rem;
+  color: #94a3b8;
+  font-size: 0.85rem;
+}
+
+.record-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.record-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+  transition: all 0.2s;
+}
+
+.record-card:hover {
+  background: white;
+  border-color: #cbd5e1;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+
+.record-title {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 0.4rem;
+}
+
+.record-details {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  font-size: 0.75rem;
+  color: #64748b;
+}
+
+.tag-skema, .tag-jurnal {
+  background: rgba(99, 102, 241, 0.1);
+  color: #4f46e5;
+  font-weight: 700;
+  padding: 0.15rem 0.45rem;
+  border-radius: 4px;
+}
+
+.link-external {
+  color: #4f46e5;
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.link-external:hover {
+  text-decoration: underline;
+}
+
+.btn-sync-tab-quick {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: white;
+  border: 1.5px solid #4f46e5;
+  color: #4f46e5;
+  padding: 0.65rem 1.25rem;
+  border-radius: 12px;
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 4px 10px rgba(79, 70, 229, 0.08);
+}
+
+.btn-sync-tab-quick:hover:not(:disabled) {
+  background: #4f46e5;
+  color: white;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 15px rgba(79, 70, 229, 0.2);
+}
+
+.btn-sync-tab-quick:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.spinner-sm {
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  display: inline-block;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.bkd-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.bkd-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.semester-title {
+  font-size: 0.875rem;
+  font-weight: 800;
+  color: #1e293b;
+}
+
+.badge-status-bkd {
+  font-size: 0.75rem;
+  font-weight: 800;
+  padding: 0.2rem 0.5rem;
+  border-radius: 6px;
+}
+
+.status-m {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.status-tm {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.sks-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  font-size: 0.75rem;
+  color: #475569;
+}
 </style>

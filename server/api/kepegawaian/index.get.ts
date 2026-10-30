@@ -34,10 +34,12 @@ export default defineEventHandler(async (event) => {
 
       let sql = `
         SELECT 
-          d.nik, d.nuptk, d.nama_dosen as nama, d.tempat_lahir, 
+          d.nik, d.nidn, d.nuptk, d.nama_dosen as nama, d.tempat_lahir, 
           DATE_FORMAT(d.tanggal_lahir, '%d-%m-%Y') as tanggal_lahir, 
           d.jenis_kelamin, d.telepon, d.status_aktif,
           d.kode_jenjang_pendidikan as edu_code,
+          d.id_sdm_sister, d.sister_sync_status,
+          d.last_synced_sister,
           ps.nama_program_studi as homebase,
           COALESCE(
             (SELECT b.nama_biro FROM riwayat_jabatan rj 
@@ -104,11 +106,14 @@ export default defineEventHandler(async (event) => {
         return { 
           ...d, 
           docs_count: docCount,
+          nidn: d.nidn || null,
           nuptk: d.nuptk || '-', 
           ikatan_kerja: 'Dosen',
           is_struktural: d.unit !== d.homebase,
           pendidikan_terakhir: eduLabel,
-          data_quality: Math.round((docCount / 7) * 100)
+          data_quality: Math.round((docCount / 7) * 100),
+          is_sister_linked: Boolean(d.id_sdm_sister && d.id_sdm_sister.includes('-')),
+          sister_sync_status: d.sister_sync_status || (d.id_sdm_sister ? 'synced' : 'unlinked')
         }
       })
 

@@ -20,6 +20,10 @@ export default defineNuxtConfig({
     }
   },
   runtimeConfig: {
+    sisterBaseUrl: process.env.SISTER_BASE_URL || 'https://sister-api.kemdiktisaintek.go.id/ws.php/1.0',
+    sisterIdPengguna: process.env.SISTER_ID_PENGGUNA || '',
+    sisterUsername: process.env.SISTER_USERNAME || '',
+    sisterPassword: process.env.SISTER_PASSWORD || '',
     public: {
       productionAssetUrl: process.env.PRODUCTION_ASSET_URL || ''
     }

@@ -5,9 +5,21 @@
         <h3>Riwayat Sertifikasi Dosen</h3>
         <p>Kelola sertifikat pendidik (Serdos) dan sertifikasi profesi lainnya</p>
       </div>
-      <button @click="openModal()" class="btn-add">
-        <span>+</span> Tambah Sertifikasi
-      </button>
+      <div class="header-actions">
+        <button 
+          @click="handleSyncSister" 
+          :disabled="isSyncing" 
+          class="btn-sister-sync"
+          title="Tarik & sinkronkan data sertifikasi dosen langsung dari SISTER Dikti"
+        >
+          <span v-if="isSyncing" class="spinner-small"></span>
+          <span v-else>🏛️</span>
+          {{ isSyncing ? 'Menyinkronkan...' : 'Sinkron SISTER' }}
+        </button>
+        <button @click="openModal()" class="btn-add">
+          <span>+</span> Tambah Sertifikasi
+        </button>
+      </div>
     </div>
 
     <div class="table-container">
@@ -120,6 +132,28 @@ const certs = ref([])
 const showModal = ref(false)
 const loading = ref(false)
 const preview = ref({ show: false, title: '', url: '' })
+const isSyncing = ref(false)
+const { showAlert } = useAlert()
+
+const handleSyncSister = async () => {
+  if (!props.nik) return
+  isSyncing.value = true
+  try {
+    const res = await $fetch('/api/kepegawaian/sister/sync', {
+      method: 'POST',
+      body: { nik: props.nik }
+    })
+    if (res.success) {
+      showAlert(res.message || 'Riwayat sertifikasi berhasil disinkronkan dari SISTER Dikti!', 'success')
+      await fetchCerts()
+      emit('refresh')
+    }
+  } catch (err) {
+    showAlert(err?.data?.message || err?.message || 'Gagal menyinkronkan data dari SISTER Dikti', 'error')
+  } finally {
+    isSyncing.value = false
+  }
+}
 
 const form = ref({
   id: null,
@@ -204,6 +238,41 @@ const handleDelete = async (id) => {
 
 <style scoped>
 .section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; padding-bottom: 1.5rem; border-bottom: 1px solid #f1f5f9; }
+.header-actions { display: flex; align-items: center; gap: 0.75rem; }
+.btn-sister-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+  color: #fff;
+  border: none;
+  padding: 0.75rem 1.25rem;
+  border-radius: 12px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.25);
+}
+.btn-sister-sync:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 15px rgba(124, 58, 237, 0.35);
+}
+.btn-sister-sync:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.spinner-small {
+  width: 13px;
+  height: 13px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
 .header-text h3 { font-size: 1.25rem; font-weight: 800; color: #1e293b; margin: 0; }
 .header-text p { font-size: 0.85rem; color: #64748b; margin: 0.25rem 0 0; }
 

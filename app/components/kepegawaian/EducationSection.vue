@@ -106,6 +106,26 @@ const preview = ref({ show: false, url: '', title: '' })
 const openPreview = (url: string, title: string) => {
   preview.value = { show: true, url, title }
 }
+
+const isSyncing = ref(false)
+const handleSyncSister = async () => {
+  if (!props.nik) return
+  isSyncing.value = true
+  try {
+    const res = await $fetch<any>('/api/kepegawaian/sister/sync', {
+      method: 'POST',
+      body: { nik: props.nik }
+    })
+    if (res.success) {
+      showAlert(res.message || 'Riwayat pendidikan berhasil disinkronkan dari SISTER Dikti!', 'success')
+      emit('refresh')
+    }
+  } catch (err: any) {
+    showAlert(err?.data?.message || err?.message || 'Gagal menyinkronkan data dari SISTER Dikti', 'error')
+  } finally {
+    isSyncing.value = false
+  }
+}
 </script>
 
 <template>
@@ -117,10 +137,24 @@ const openPreview = (url: string, title: string) => {
       @close="preview.show = false" 
     />
     <div class="section-header">
-      <h3>Riwayat Pendidikan</h3>
-      <button @click="isFormOpen ? resetForm() : (isFormOpen = true)" class="btn-edit">
-        {{ isFormOpen ? 'Batal' : '+ Tambah Pendidikan' }}
-      </button>
+      <div class="header-title-box">
+        <h3>Riwayat Pendidikan</h3>
+      </div>
+      <div class="header-actions">
+        <button 
+          @click="handleSyncSister" 
+          :disabled="isSyncing" 
+          class="btn-sister-sync"
+          title="Tarik & sinkronkan data pendidikan langsung dari SISTER Dikti"
+        >
+          <span v-if="isSyncing" class="spinner-small"></span>
+          <span v-else>🏛️</span>
+          {{ isSyncing ? 'Menyinkronkan...' : 'Sinkron SISTER' }}
+        </button>
+        <button @click="isFormOpen ? resetForm() : (isFormOpen = true)" class="btn-edit">
+          {{ isFormOpen ? 'Batal' : '+ Tambah Pendidikan' }}
+        </button>
+      </div>
     </div>
 
     <div v-if="isFormOpen" class="form-container glass-card mb-6">
@@ -195,6 +229,41 @@ const openPreview = (url: string, title: string) => {
 
 <style scoped>
 .section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+.header-actions { display: flex; align-items: center; gap: 0.75rem; }
+.btn-sister-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+  color: #fff;
+  border: none;
+  padding: 0.55rem 1.15rem;
+  border-radius: 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 2px 6px rgba(124, 58, 237, 0.25);
+}
+.btn-sister-sync:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.35);
+}
+.btn-sister-sync:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.spinner-small {
+  width: 13px;
+  height: 13px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
 .btn-edit { background: var(--primary); border: none; color: white; padding: 0.5rem 1rem; border-radius: 0.5rem; cursor: pointer; font-weight: 600; }
 .form-container { background: rgba(255,255,255,0.03); border: 1px solid var(--glass-border); padding: 2rem; border-radius: 16px; margin-bottom: 2.5rem; animation: slideDown 0.3s ease-out; }
 .form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2rem; }
