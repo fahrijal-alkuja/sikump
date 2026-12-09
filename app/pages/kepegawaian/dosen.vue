@@ -54,56 +54,92 @@ const openSisterDiff = (emp: any) => {
   showSisterModal.value = true
 }
 
+const bulkSyncCounts = ref({
+  pendidikan: 0,
+  jafung: 0,
+  pangkat: 0,
+  bkd: 0,
+  tridharma: 0,
+  totalRecords: 0,
+  lastDosenName: ''
+})
+
 const handleBulkSync = () => {
   askConfirm(
     'Sinkronisasi Portofolio SISTER Massal',
-    'Sistem akan mencocokkan identitas 128 Dosen resmi SISTER Kemdiktisaintek dan menarik seluruh portofolio (Pendidikan, Jafung, Kepangkatan, Riwayat BKD, dan Biodata) ke database lokal secara otomatis. Lanjutkan?',
+    'Sistem akan mencocokkan identitas seluruh Dosen resmi SISTER Kemdiktisaintek dan menarik portofolio lengkap (Pendidikan, Jafung, Kepangkatan, Tri Dharma, BKD, dan Biodata) ke database lokal secara otomatis. Lanjutkan?',
     async () => {
       bulkSyncing.value = true
-      bulkSyncProgress.value = { processed: 0, total: 128, percent: 5 }
-      bulkSyncStatusText.value = 'Mengidentifikasi 128 SDM resmi Unikarta di server SISTER Dikti...'
+      bulkSyncCounts.value = { pendidikan: 0, jafung: 0, pangkat: 0, bkd: 0, tridharma: 0, totalRecords: 0, lastDosenName: '' }
+      const initialTotal = sisterStats.value.synced || 128
+      bulkSyncProgress.value = { processed: 0, total: initialTotal, percent: 5 }
+      bulkSyncStatusText.value = 'Tahap 1/2: Mencocokkan identitas SDM Unikarta dengan server SISTER Dikti...'
 
       try {
         // Langkah 1: Sinkronisasi Identitas Massal & Pengecekan SDM baru
         const identRes = await $fetch<any>('/api/kepegawaian/sister/bulk-sync', { method: 'POST' })
         if (!identRes.success) throw new Error(identRes.message)
 
-        bulkSyncProgress.value = { processed: 10, total: 128, percent: 15 }
-        bulkSyncStatusText.value = 'Mempersiapkan penarikan batch portofolio & riwayat BKD...'
+        bulkSyncProgress.value = { processed: 0, total: initialTotal, percent: 10 }
+        bulkSyncStatusText.value = 'Tahap 2/2: Memulai penarikan portofolio & riwayat BKD per batch...'
 
-        // Langkah 2: Batch Worker Loop untuk penarikan portofolio lengkap
+        // Langkah 2: Batch Worker Loop (mode 'all' dengan offset agar pasti 1x per dosen)
         let isDone = false
+        let offset = 0
         let totalProcessed = 0
+        let totalLecturers = initialTotal
         const batchSize = 10
 
         while (!isDone) {
           const workerRes = await $fetch<any>('/api/kepegawaian/sister/full-sync-worker', {
             method: 'POST',
-            body: { batchSize, mode: 'uncompleted_only' }
+            body: { batchSize, offset, mode: 'all' }
           })
 
           if (!workerRes.success) break
 
-          totalProcessed += workerRes.processed
+          const batchResults = Array.isArray(workerRes.results) ? workerRes.results : []
+          for (const item of batchResults) {
+            if (item.status === 'ok' && item.counts) {
+              const p = item.counts.pendidikan || 0
+              const j = item.counts.jafung || 0
+              const pg = item.counts.pangkat || 0
+              const bkd = item.counts.bkd || 0
+              const td = (item.counts.penelitian || 0) + (item.counts.pengabdian || 0) + (item.counts.publikasi || 0)
+              bulkSyncCounts.value.pendidikan += p
+              bulkSyncCounts.value.jafung += j
+              bulkSyncCounts.value.pangkat += pg
+              bulkSyncCounts.value.bkd += bkd
+              bulkSyncCounts.value.tridharma += td
+              bulkSyncCounts.value.totalRecords += (p + j + pg + bkd + td)
+            }
+            if (item.name) bulkSyncCounts.value.lastDosenName = item.name
+          }
+
+          totalProcessed += workerRes.processed || 0
+          offset = workerRes.nextOffset ?? (offset + (workerRes.processed || 0))
+          totalLecturers = workerRes.totalLecturers || totalLecturers
           const remaining = workerRes.remaining || 0
-          const totalEstimated = totalProcessed + remaining
-          const pct = Math.min(Math.round(((totalProcessed) / (totalEstimated || 1)) * 100), 98)
+          const pct = Math.min(Math.round((totalProcessed / (totalLecturers || 1)) * 100), 99)
 
           bulkSyncProgress.value = {
             processed: totalProcessed,
-            total: totalEstimated,
-            percent: Math.max(pct, 20)
+            total: totalLecturers,
+            percent: Math.max(pct, 12)
           }
-          bulkSyncStatusText.value = `Menarik Portofolio SISTER (${totalProcessed}/${totalEstimated} Dosen Selesai)...`
+          bulkSyncStatusText.value = `Tahap 2/2: Menarik portofolio dosen (${totalProcessed} dari ${totalLecturers} Dosen)...`
 
           if (workerRes.done || workerRes.processed === 0 || remaining === 0) {
             isDone = true
           }
         }
 
-        bulkSyncProgress.value = { processed: 128, total: 128, percent: 100 }
+        bulkSyncProgress.value = { processed: totalLecturers, total: totalLecturers, percent: 100 }
         bulkSyncStatusText.value = 'Sinkronisasi selesai! Memperbarui tabel...'
-        showAlert('Seluruh portofolio & riwayat BKD 128 Dosen SISTER berhasil disinkronkan!', 'success')
+        showAlert(
+          `Sinkronisasi selesai! ${totalProcessed} Dosen SISTER diperbarui (${bulkSyncCounts.value.totalRecords} total data riwayat & portofolio ditarik).`,
+          'success'
+        )
         await refresh()
       } catch (err: any) {
         showAlert(err?.data?.message || err?.message || 'Gagal menjalankan sinkronisasi massal SISTER', 'error')
@@ -202,8 +238,24 @@ const user = useUser()
           <div v-else class="sync-loading-indeterminate"></div>
         </div>
         <div v-if="bulkSyncProgress" class="progress-details mb-2">
-          <span>Progres Portofolio: <strong>{{ bulkSyncProgress.percent }}%</strong></span>
-          <span class="text-slate-400">({{ bulkSyncProgress.processed }} / {{ bulkSyncProgress.total }} Dosen)</span>
+          <span>Dosen Diproses: <strong>{{ bulkSyncProgress.processed }} / {{ bulkSyncProgress.total }} Dosen</strong></span>
+          <span class="progress-pct"><strong>{{ bulkSyncProgress.percent }}%</strong></span>
+        </div>
+        <div v-if="bulkSyncCounts.lastDosenName" class="sync-last-dosen">
+          Terakhir diproses: <strong>{{ bulkSyncCounts.lastDosenName }}</strong>
+        </div>
+        <div v-if="bulkSyncCounts.totalRecords > 0" class="sync-records-summary">
+          <div class="records-header">
+            <span>Total Data Portofolio Ditarik</span>
+            <strong>{{ bulkSyncCounts.totalRecords }} Data</strong>
+          </div>
+          <div class="records-grid">
+            <span>🎓 Pendidikan: <strong>{{ bulkSyncCounts.pendidikan }}</strong></span>
+            <span>📋 Jafung: <strong>{{ bulkSyncCounts.jafung }}</strong></span>
+            <span>🎖️ Pangkat: <strong>{{ bulkSyncCounts.pangkat }}</strong></span>
+            <span>⚖️ BKD: <strong>{{ bulkSyncCounts.bkd }}</strong></span>
+            <span>📚 Tri Dharma: <strong>{{ bulkSyncCounts.tridharma }}</strong></span>
+          </div>
         </div>
         <p class="sync-subnotice">Harap jangan menutup halaman selama proses penarikan data berlangsung.</p>
       </div>
@@ -831,6 +883,52 @@ h1 { font-size: 2.2rem; font-weight: 900; margin-bottom: 0.25rem; color: #1e293b
   font-size: 0.775rem;
   color: #334155;
   font-weight: 600;
+}
+
+.progress-pct {
+  color: #4f46e5;
+}
+
+.sync-last-dosen {
+  font-size: 0.78rem;
+  color: #64748b;
+  margin-bottom: 0.75rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sync-records-summary {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  text-align: left;
+}
+
+.records-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.76rem;
+  color: #475569;
+  padding-bottom: 0.5rem;
+  margin-bottom: 0.5rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.records-header strong {
+  color: #059669;
+  font-size: 0.85rem;
+}
+
+.records-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.35rem 0.75rem;
+  font-size: 0.75rem;
+  color: #475569;
 }
 
 .sync-subnotice {

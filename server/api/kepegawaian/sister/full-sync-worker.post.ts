@@ -38,44 +38,48 @@ export default defineEventHandler(async (event) => {
           OR NOT EXISTS (SELECT 1 FROM tmst_jafung j WHERE j.nik = d.nik)
           OR NOT EXISTS (SELECT 1 FROM riwayat_bkd_dosen b WHERE b.nik = d.nik)
         )
+      ORDER BY d.nik ASC
       LIMIT ? OFFSET ?;
     `, batchSize, offset)
   } else {
-    targetLecturers = await prisma.tmst_dosen.findMany({
-      where: {
-        id_sdm_sister: { not: null }
-      },
-      select: {
-        nik: true,
-        nama_dosen: true,
-        nidn: true,
-        nuptk: true,
-        id_sdm_sister: true
-      },
-      take: batchSize,
-      skip: offset
-    })
+    targetLecturers = await prisma.$queryRawUnsafe<any[]>(`
+      SELECT d.nik, d.nama_dosen, d.nidn, d.nuptk, d.id_sdm_sister
+      FROM tmst_dosen d
+      WHERE d.id_sdm_sister IS NOT NULL
+        AND d.id_sdm_sister LIKE '%-%'
+      ORDER BY d.nik ASC
+      LIMIT ? OFFSET ?;
+    `, batchSize, offset)
   }
 
-  // Hitung total sisa yang perlu diproses
-  const totalPendingRaw: any = await prisma.$queryRawUnsafe<any[]>(`
-    SELECT COUNT(*) as pending_count
-    FROM tmst_dosen d
-    WHERE d.id_sdm_sister IS NOT NULL 
-      AND d.id_sdm_sister LIKE '%-%'
-      AND (
-        NOT EXISTS (SELECT 1 FROM riwayat_pendidikan_dosen p WHERE p.nik = d.nik)
-        OR NOT EXISTS (SELECT 1 FROM tmst_jafung j WHERE j.nik = d.nik)
-        OR NOT EXISTS (SELECT 1 FROM riwayat_bkd_dosen b WHERE b.nik = d.nik)
-      );
-  `)
-  const totalPending = Number(totalPendingRaw?.[0]?.pending_count) || 0
+  // Hitung total target dosen sesuai mode
+  const totalTargetRaw: any = mode === 'all'
+    ? await prisma.$queryRawUnsafe<any[]>(`
+        SELECT COUNT(*) as target_count
+        FROM tmst_dosen d
+        WHERE d.id_sdm_sister IS NOT NULL
+          AND d.id_sdm_sister LIKE '%-%';
+      `)
+    : await prisma.$queryRawUnsafe<any[]>(`
+        SELECT COUNT(*) as target_count
+        FROM tmst_dosen d
+        WHERE d.id_sdm_sister IS NOT NULL 
+          AND d.id_sdm_sister LIKE '%-%'
+          AND (
+            NOT EXISTS (SELECT 1 FROM riwayat_pendidikan_dosen p WHERE p.nik = d.nik)
+            OR NOT EXISTS (SELECT 1 FROM tmst_jafung j WHERE j.nik = d.nik)
+            OR NOT EXISTS (SELECT 1 FROM riwayat_bkd_dosen b WHERE b.nik = d.nik)
+          );
+      `)
+  const totalTarget = Number(totalTargetRaw?.[0]?.target_count) || 0
 
   if (targetLecturers.length === 0) {
     return {
       success: true,
       done: true,
       processed: 0,
+      remaining: 0,
+      totalLecturers: totalTarget,
       totalPending: 0,
       message: 'Seluruh dosen SISTER telah memiliki data portofolio & riwayat lengkap.',
       results: []
@@ -450,26 +454,33 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // Hitung ulang sisa
-  const remainingRaw: any = await prisma.$queryRawUnsafe<any[]>(`
-    SELECT COUNT(*) as pending_count
-    FROM tmst_dosen d
-    WHERE d.id_sdm_sister IS NOT NULL 
-      AND d.id_sdm_sister LIKE '%-%'
-      AND (
-        NOT EXISTS (SELECT 1 FROM riwayat_pendidikan_dosen p WHERE p.nik = d.nik)
-        OR NOT EXISTS (SELECT 1 FROM tmst_jafung j WHERE j.nik = d.nik)
-        OR NOT EXISTS (SELECT 1 FROM riwayat_bkd_dosen b WHERE b.nik = d.nik)
-      );
-  `)
-  const remaining = Number(remainingRaw?.[0]?.pending_count) || 0
+  // Hitung sisa berdasarkan mode
+  let remaining = 0
+  if (mode === 'all') {
+    remaining = Math.max(totalTarget - (offset + results.length), 0)
+  } else {
+    const remainingRaw: any = await prisma.$queryRawUnsafe<any[]>(`
+      SELECT COUNT(*) as pending_count
+      FROM tmst_dosen d
+      WHERE d.id_sdm_sister IS NOT NULL 
+        AND d.id_sdm_sister LIKE '%-%'
+        AND (
+          NOT EXISTS (SELECT 1 FROM riwayat_pendidikan_dosen p WHERE p.nik = d.nik)
+          OR NOT EXISTS (SELECT 1 FROM tmst_jafung j WHERE j.nik = d.nik)
+          OR NOT EXISTS (SELECT 1 FROM riwayat_bkd_dosen b WHERE b.nik = d.nik)
+        );
+    `)
+    remaining = Number(remainingRaw?.[0]?.pending_count) || 0
+  }
 
   return {
     success: true,
-    done: remaining === 0,
+    done: remaining === 0 || results.length === 0,
     processed: results.length,
     remaining,
-    totalInitial: totalPending,
+    totalLecturers: totalTarget,
+    totalInitial: totalTarget,
+    nextOffset: offset + results.length,
     message: `Batch selesai: ${results.filter(r => r.status === 'ok').length} dosen berhasil ditarik portofolionya. Sisa antrean: ${remaining} dosen.`,
     results
   }
