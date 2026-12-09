@@ -5,6 +5,7 @@ const { showAlert, askConfirm } = useAlert()
 const props = defineProps<{
   nik: string
   educationData: any[]
+  isDosen?: boolean
 }>()
 
 const emit = defineEmits(['refresh'])
@@ -143,6 +144,7 @@ const handleSyncSister = async () => {
       </div>
       <div class="header-actions">
         <button 
+          v-if="isDosen"
           @click="handleSyncSister" 
           :disabled="isSyncing" 
           class="btn-sister-sync"

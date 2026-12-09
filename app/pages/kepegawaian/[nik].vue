@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, computed, watch } from 'vue'
 const { showAlert, askConfirm } = useAlert()
 // @ts-ignore
 const route = useRoute()
@@ -37,7 +37,9 @@ const handleEditSuccess = () => {
   refresh()
 }
 
-const tabs = [
+const isDosen = computed(() => employeeData.value?.data?.type === 'dosen')
+
+const dosenTabs = [
   { id: 'profil', label: 'Profil' },
   { id: 'sister_tridharma', label: 'Tri Dharma & BKD 🏛️' },
   { id: 'resume', label: 'Resume Professional' },
@@ -53,6 +55,25 @@ const tabs = [
   { id: 'pajak_askes', label: 'Pajak & Askes' }
 ]
 
+const tendikTabs = [
+  { id: 'profil', label: 'Profil' },
+  { id: 'resume', label: 'Resume Professional' },
+  { id: 'jabatan', label: 'Jabatan Struktural' },
+  { id: 'pendidikan', label: 'Pendidikan' },
+  { id: 'pelatihan', label: 'Pelatihan' },
+  { id: 'pengangkatan', label: 'Kepegawaian' },
+  { id: 'keluarga', label: 'Keluarga' },
+  { id: 'pajak_askes', label: 'Pajak & Askes' }
+]
+
+const visibleTabs = computed(() => (isDosen.value ? dosenTabs : tendikTabs))
+
+watch(visibleTabs, (tabsList) => {
+  if (!tabsList.some(t => t.id === activeTab.value)) {
+    activeTab.value = 'profil'
+  }
+})
+
 const handleDeleteEmployee = async () => {
     askConfirm(
         'Hapus Pegawai', 
@@ -62,7 +83,7 @@ const handleDeleteEmployee = async () => {
                 const res = await $fetch<any>(`/api/kepegawaian/${nik}`, { method: 'DELETE' })
                 if (res.success) {
                     showAlert(res.message || 'Data pegawai berhasil dihapus', 'success')
-                    const target = (employeeData.value.data.type === 'dosen' || employeeData.value.data.ikatan_kerja === '1') ? '/kepegawaian/dosen' : '/kepegawaian/tendik'
+                    const target = isDosen.value ? '/kepegawaian/dosen' : '/kepegawaian/tendik'
                     router.push(target)
                 } else {
                     showAlert(res.message, 'error')
@@ -97,11 +118,16 @@ const getJafungName = (code: string | number) => {
                 {{ employeeData.data.nama?.charAt(0) }}
               </div>
               <div class="header-info">
-                <NuxtLink :to="(employeeData.data.type === 'dosen' || employeeData.data.ikatan_kerja === '1') ? '/kepegawaian/dosen' : '/kepegawaian/tendik'" class="btn-back">
+                <NuxtLink :to="isDosen ? '/kepegawaian/dosen' : '/kepegawaian/tendik'" class="btn-back">
                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
-                   Kembali ke Daftar
+                   Kembali ke Daftar {{ isDosen ? 'Dosen' : 'Tendik' }}
                 </NuxtLink>
-                <h2>{{ employeeData.data.nama }}</h2>
+                <div class="name-role-row">
+                  <h2>{{ employeeData.data.nama }}</h2>
+                  <span :class="['role-pill', isDosen ? 'role-dosen' : 'role-tendik']">
+                    {{ isDosen ? '🎓 DOSEN' : '🏢 TENDIK' }}
+                  </span>
+                </div>
                 <div class="identity-badges">
                   <!-- Dosen specific identifiers -->
                   <template v-if="employeeData.data.type === 'dosen'">
@@ -149,7 +175,7 @@ const getJafungName = (code: string | number) => {
         <!-- Navigation Tabs -->
         <div class="tabs-nav">
           <button 
-            v-for="tab in (employeeData.data.type === 'dosen' || employeeData.data.ikatan_kerja == '1' ? tabs : tabs.filter(t => t.id !== 'sertifikasi' && t.id !== 'jafung'))" 
+            v-for="tab in visibleTabs" 
             :key="tab.id"
             @click="activeTab = tab.id"
             :class="['tab-item', { active: activeTab === tab.id }]"
@@ -162,6 +188,7 @@ const getJafungName = (code: string | number) => {
         <div class="tab-content-wrapper">
           <!-- SISTER Diff & Sync Modal -->
           <SisterDiffModal
+            v-if="isDosen"
             :show="showSisterModal"
             :nik="nik"
             :dosen-name="employeeData.data.nama || employeeData.data.nama_dosen"
@@ -173,7 +200,7 @@ const getJafungName = (code: string | number) => {
           <div v-if="activeTab === 'profil'" class="profil-sections-container">
             <!-- Sister Integrity Check for Dosen -->
             <UiSisterIntegrity 
-              v-if="employeeData.data.nidn" 
+              v-if="isDosen && employeeData.data.nidn" 
               :employee="employeeData.data" 
               @inspect="showSisterModal = true"
               @sync="handleQuickSisterSync"
@@ -181,7 +208,7 @@ const getJafungName = (code: string | number) => {
             />
             
             <!-- Promotion Readiness for Dosen -->
-            <UiPromotionReadiness v-if="employeeData.data.nidn" :employee="employeeData.data" class="mx-auto max-w-5xl mb-12" />
+            <UiPromotionReadiness v-if="isDosen && employeeData.data.nidn" :employee="employeeData.data" class="mx-auto max-w-5xl mb-12" />
 
             <!-- Study Expiry Alert -->
             <div v-if="employeeData.data.status_aktif === '2' && employeeData.data.tgl_selesai_studi" class="study-alert mx-auto max-w-5xl mb-12">
@@ -198,7 +225,7 @@ const getJafungName = (code: string | number) => {
           </div>
 
           <!-- SISTER Tri Dharma & BKD Section -->
-          <div v-if="activeTab === 'sister_tridharma'" class="sister-tridharma-container">
+          <div v-if="isDosen && activeTab === 'sister_tridharma'" class="sister-tridharma-container">
             <!-- Header Banner -->
             <div class="sister-banner glass-card">
               <div class="banner-left">
@@ -338,15 +365,15 @@ const getJafungName = (code: string | number) => {
           <div v-if="activeTab === 'jabatan'">
             <KepegawaianJabatanSection 
               :nik="nik" 
-              :type="employeeData.data.ikatan_kerja === '1' ? 'dosen' : 'tendik'"
+              :type="isDosen ? 'dosen' : 'tendik'"
               :jafung-data="employeeData.data.riwayat_jafung || []"
               :jabatan-data="employeeData.data.riwayat_jabatan || []"
               @refresh="refresh"
             />
           </div>
 
-          <!-- Jafung Section -->
-          <div v-if="activeTab === 'jafung'">
+          <!-- Jafung Section (Dosen Only) -->
+          <div v-if="isDosen && activeTab === 'jafung'">
             <KepegawaianJafungSection 
               :nik="nik" 
               :jafung-data="employeeData.data.riwayat_jafung || []"
@@ -354,8 +381,8 @@ const getJafungName = (code: string | number) => {
             />
           </div>
 
-          <!-- Pangkat Section -->
-          <div v-if="activeTab === 'pangkat'">
+          <!-- Pangkat Section (Dosen Only) -->
+          <div v-if="isDosen && activeTab === 'pangkat'">
             <KepegawaianPangkatSection 
               :nik="nik" 
               :pangkat-data="employeeData.data.riwayat_pangkat || []" 
@@ -365,16 +392,16 @@ const getJafungName = (code: string | number) => {
 
           <!-- Pendidikan Section -->
           <div v-if="activeTab === 'pendidikan'">
-            <KepegawaianEducationSection :nik="nik" :educationData="employeeData.data.riwayat_pendidikan" @refresh="refresh" />
+            <KepegawaianEducationSection :nik="nik" :is-dosen="isDosen" :educationData="employeeData.data.riwayat_pendidikan" @refresh="refresh" />
           </div>
 
-          <!-- Intelligence Section -->
-          <div v-if="activeTab === 'intelligence'">
+          <!-- Intelligence Section (Dosen Only) -->
+          <div v-if="isDosen && activeTab === 'intelligence'">
             <KepegawaianIntelligenceSection :employee="employeeData.data" />
           </div>
 
-          <!-- Sertifikasi Section -->
-          <div v-if="activeTab === 'sertifikasi'">
+          <!-- Sertifikasi Section (Dosen Only) -->
+          <div v-if="isDosen && activeTab === 'sertifikasi'">
             <KepegawaianCertificationSection :nik="nik" @refresh="refresh" />
           </div>
 
@@ -425,6 +452,35 @@ const getJafungName = (code: string | number) => {
   color: var(--text-muted);
   text-decoration: none;
   font-size: 0.875rem;
+}
+
+.name-role-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.role-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+
+.role-dosen {
+  background: #eef2ff;
+  color: #4f46e5;
+  border: 1px solid #c7d2fe;
+}
+
+.role-tendik {
+  background: #ecfdf5;
+  color: #059669;
+  border: 1px solid #a7f3d0;
 }
 
 .profile-header {
