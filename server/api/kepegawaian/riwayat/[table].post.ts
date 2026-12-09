@@ -56,11 +56,12 @@ export default defineEventHandler(async (event) => {
       
       // Determine folder based on table & status
       let folder = 'uploads'
-      if (table.includes('pendidikan')) folder = 'pendidikan'
+      if (table.includes('pendidikan')) folder = 'ijazah'
       else if (table.includes('pelatihan')) folder = 'sertifikat'
       else if (table.includes('keluarga')) folder = 'kk'
       else if (table.includes('pangkat')) folder = 'pangkat'
-      else if (table.includes('pengangkatan') || table.includes('jafung')) folder = 'SK'
+      else if (table.includes('jafung')) folder = 'jafung'
+      else if (table.includes('pengangkatan')) folder = 'SK'
       else if (table.includes('jabatan')) {
         // Status 2 is Mutasi, otherwise SKU (Promosi etc)
         folder = data.status === '2' ? 'skMutasi' : 'SK'

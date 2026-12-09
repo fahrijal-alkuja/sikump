@@ -33,7 +33,7 @@ export default defineEventHandler(async (event) => {
       UNION ALL
 
       -- EDUCATION
-      SELECT upload_ijazah as file_name, 'Ijazah' as category, COALESCE(nullif(m.nama_dosen, ''), k.nama) as owner_name, 'pendidikan' as folder,
+      SELECT upload_ijazah as file_name, 'Ijazah' as category, COALESCE(nullif(m.nama_dosen, ''), k.nama) as owner_name, 'ijazah' as folder,
              COALESCE(m.kode_program_studi, (SELECT id_biro FROM riwayat_jabatan rj WHERE rj.nik = k.nik ORDER BY rj.id DESC LIMIT 1)) as unit_code
       FROM riwayat_pendidikan r 
       LEFT JOIN tmst_dosen m ON r.nik = m.nik 
@@ -53,7 +53,7 @@ export default defineEventHandler(async (event) => {
       UNION ALL
 
       -- SK JAFUNG
-      SELECT file_upload as file_name, 'SK Jafung' as category, m.nama_dosen as owner_name, 'SK' as folder, m.kode_program_studi as unit_code
+      SELECT file_upload as file_name, 'SK Jafung' as category, m.nama_dosen as owner_name, 'jafung' as folder, m.kode_program_studi as unit_code
       FROM tmst_jafung r 
       JOIN tmst_dosen m ON r.nik = m.nik 
       WHERE file_upload != '' AND file_upload IS NOT NULL

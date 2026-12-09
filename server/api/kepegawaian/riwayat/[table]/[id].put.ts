@@ -33,11 +33,12 @@ export default defineEventHandler(async (event) => {
         
         // Determine folder
         let folder = 'uploads'
-        if (table.includes('pendidikan')) folder = 'pendidikan'
+        if (table.includes('pendidikan')) folder = 'ijazah'
         else if (table.includes('pelatihan')) folder = 'sertifikat'
         else if (table.includes('keluarga')) folder = 'kk'
         else if (table.includes('pangkat')) folder = 'pangkat'
-        else if (table.includes('pengangkatan') || table.includes('jafung')) folder = 'SK'
+        else if (table.includes('jafung')) folder = 'jafung'
+        else if (table.includes('pengangkatan')) folder = 'SK'
         else if (table.includes('jabatan')) {
           // Use status if present in data, otherwise fallback to existing status logic if needed
           // But usually the status is sent together with the file in these forms

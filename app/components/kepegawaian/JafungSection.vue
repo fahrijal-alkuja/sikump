@@ -175,7 +175,7 @@ const handleSyncSister = async () => {
           <td>{{ item.no_sk }}</td>
           <td>{{ item.tmt }}</td>
           <td class="text-center">
-            <button v-if="item.file_upload" @click="openPreview(`/assets/SK/${item.file_upload}`, `SK Jafung - ${getJafungName(item.id_jafung)}`)" class="btn-icon-view">📄</button>
+            <button v-if="item.file_upload" @click="openPreview(`/assets/jafung/${item.file_upload}`, `SK Jafung - ${getJafungName(item.id_jafung)}`)" class="btn-icon-view">📄</button>
             <span v-else class="text-muted">-</span>
           </td>
           <td class="table-actions">
