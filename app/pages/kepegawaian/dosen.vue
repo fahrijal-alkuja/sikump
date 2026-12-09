@@ -2,6 +2,9 @@
 import { ref, computed } from 'vue'
 
 const search = ref('')
+const selectedProdi = ref('')
+const selectedStatus = ref('')
+const selectedEdu = ref('')
 const showAddModal = ref(false)
 const category = '1' // Fixed to Dosen
 
@@ -163,28 +166,102 @@ const sisterStats = computed(() => {
   const total = list.length
   const synced = list.filter((e) => e.is_sister_linked || (e.id_sdm_sister && String(e.id_sdm_sister).includes('-'))).length
   const unlinked = total - synced
+  const aktif = list.filter((e) => !e.status_aktif || e.status_aktif === '1').length
+  const nonAktif = total - aktif
   const syncedPercentage = total > 0 ? Math.round((synced / total) * 100) : 0
   return {
     total,
     synced,
     unlinked,
+    aktif,
+    nonAktif,
     syncedPercentage
   }
 })
 
+// Daftar Prodi unik untuk dropdown filter
+const prodiOptions = computed(() => {
+  const set = new Set<string>()
+  for (const e of employees.value) {
+    const p = (e.unit || e.homebase || '').trim()
+    if (p && p !== '-') set.add(p)
+  }
+  return Array.from(set).sort()
+})
+
 // Filter tab status
-const activeSisterFilter = ref<'all' | 'synced' | 'unlinked'>('all')
+const activeSisterFilter = ref<'all' | 'synced' | 'unlinked' | 'active'>('all')
 
 const filteredEmployees = computed(() => {
-  const list = employees.value
-  if (activeSisterFilter.value === 'synced') {
-    return list.filter((e) => e.is_sister_linked || (e.id_sdm_sister && String(e.id_sdm_sister).includes('-')))
-  }
-  if (activeSisterFilter.value === 'unlinked') {
-    return list.filter((e) => !(e.is_sister_linked || (e.id_sdm_sister && String(e.id_sdm_sister).includes('-'))))
-  }
-  return list
+  return employees.value.filter((e) => {
+    const isLinked = Boolean(e.is_sister_linked || (e.id_sdm_sister && String(e.id_sdm_sister).includes('-')))
+    if (activeSisterFilter.value === 'synced' && !isLinked) return false
+    if (activeSisterFilter.value === 'unlinked' && isLinked) return false
+    if (activeSisterFilter.value === 'active' && e.status_aktif && e.status_aktif !== '1') return false
+
+    if (selectedProdi.value && (e.unit || e.homebase || '').trim() !== selectedProdi.value) return false
+    if (selectedStatus.value) {
+      const st = String(e.status_aktif || '1')
+      if (selectedStatus.value === '5') {
+        if (st !== '5' && st !== '0') return false
+      } else if (st !== selectedStatus.value) {
+        return false
+      }
+    }
+    if (selectedEdu.value && String(e.pendidikan_terakhir || '') !== selectedEdu.value) return false
+    return true
+  })
 })
+
+const formatStatusLabel = (code?: string) => {
+  if (!code || code === '1') return 'Aktif'
+  if (code === '2') return 'Tugas Belajar'
+  if (code === '3') return 'Izin Belajar'
+  if (code === '4') return 'Cuti'
+  return 'Non-Aktif'
+}
+
+const resetFilters = () => {
+  search.value = ''
+  selectedProdi.value = ''
+  selectedStatus.value = ''
+  selectedEdu.value = ''
+  activeSisterFilter.value = 'all'
+  refresh()
+}
+
+const exportDosenCsv = () => {
+  const rows = filteredEmployees.value
+  if (rows.length === 0) {
+    showAlert('Tidak ada data dosen untuk diekspor', 'error')
+    return
+  }
+  const headers = ['NUPTK', 'NIDN', 'NIK', 'Nama Lengkap', 'Program Studi', 'Pendidikan', 'Status Keaktifan', 'Status SISTER']
+  const esc = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`
+  const lines = [
+    headers.map(esc).join(','),
+    ...rows.map((e) => [
+      e.nuptk || '-',
+      e.nidn || '-',
+      e.nik,
+      e.nama || e.nama_dosen,
+      e.unit || e.homebase || '-',
+      e.pendidikan_terakhir || '-',
+      formatStatusLabel(e.status_aktif),
+      (e.is_sister_linked || (e.id_sdm_sister && String(e.id_sdm_sister).includes('-'))) ? 'Terhubung SISTER' : 'Khusus SIKUMP'
+    ].map(esc).join(','))
+  ]
+  const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `rekap-dosen-unikarta-${new Date().toISOString().slice(0, 10)}.csv`
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+  showAlert(`Berhasil mengekspor ${rows.length} data dosen ke CSV.`, 'success')
+}
 
 const user = useUser()
 </script>
@@ -197,16 +274,11 @@ const user = useUser()
         <p class="subtitle">Kelola informasi akademik dan profil dosen Unikarta</p>
       </div>
       <div class="action-group">
-        <div class="search-box">
-          <input 
-            v-model="search" 
-            @input="handleSearch"
-            type="text" 
-            placeholder="Cari NUPTK atau Nama Dosen..." 
-            class="glass-input-lux" 
-          />
-        </div>
+        <button type="button" class="btn-export-csv" @click="exportDosenCsv" title="Ekspor data dosen terfilter ke Excel (CSV)">
+          📥 Export CSV
+        </button>
         <button 
+          type="button"
           class="btn-sister-sync" 
           @click="handleBulkSync" 
           :disabled="bulkSyncing"
@@ -216,7 +288,7 @@ const user = useUser()
           <span v-else>🔄</span>
           <span>{{ bulkSyncing ? 'Memproses SISTER...' : 'Sinkron SISTER Massal' }}</span>
         </button>
-        <button class="btn-primary-lux" @click="showAddModal = true">+ Tambah Dosen Baru</button>
+        <button type="button" class="btn-primary-lux" @click="showAddModal = true">+ Tambah Dosen Baru</button>
       </div>
     </div>
 
@@ -262,8 +334,9 @@ const user = useUser()
     </div>
 
     <!-- SISTER Integration Stat Cards & Filter -->
-    <div class="sister-stats-grid mb-6">
-      <div 
+    <div class="sister-stats-grid">
+      <button
+        type="button"
         class="sister-stat-card card-total"
         :class="{ active: activeSisterFilter === 'all' }"
         @click="activeSisterFilter = 'all'"
@@ -274,44 +347,101 @@ const user = useUser()
         <div class="stat-content">
           <div class="stat-label">Total Dosen</div>
           <div class="stat-number">{{ sisterStats.total }}</div>
-          <div class="stat-desc">Dosen Terdaftar di SIKUMP</div>
+          <div class="stat-desc">{{ sisterStats.aktif }} Aktif • {{ sisterStats.nonAktif }} Non-Aktif</div>
         </div>
-        <div class="filter-pill" v-if="activeSisterFilter === 'all'">Aktif</div>
-      </div>
+      </button>
 
-      <div 
+      <button
+        type="button"
         class="sister-stat-card card-synced"
         :class="{ active: activeSisterFilter === 'synced' }"
-        @click="activeSisterFilter = 'synced'"
+        @click="activeSisterFilter = activeSisterFilter === 'synced' ? 'all' : 'synced'"
       >
         <div class="stat-icon-wrapper synced-icon">
           <span>🏛️</span>
         </div>
         <div class="stat-content">
           <div class="stat-label-flex">
-            <span class="stat-label">Dosen SISTER Dikti</span>
-            <span class="stat-badge-exact">Resmi 128 SDM</span>
+            <span class="stat-label">Dosen SISTER</span>
+            <span class="stat-badge-exact">128 SDM</span>
           </div>
           <div class="stat-number text-emerald">{{ sisterStats.synced }}</div>
-          <div class="stat-desc">Terverifikasi di Kemdiktisaintek (100% Cocok)</div>
+          <div class="stat-desc">Terverifikasi Kemdiktisaintek</div>
         </div>
-        <div class="filter-pill" v-if="activeSisterFilter === 'synced'">Aktif</div>
-      </div>
+      </button>
 
-      <div 
+      <button
+        type="button"
         class="sister-stat-card card-unlinked"
         :class="{ active: activeSisterFilter === 'unlinked' }"
-        @click="activeSisterFilter = 'unlinked'"
+        @click="activeSisterFilter = activeSisterFilter === 'unlinked' ? 'all' : 'unlinked'"
       >
         <div class="stat-icon-wrapper unlinked-icon">
           <span>⚠️</span>
         </div>
         <div class="stat-content">
-          <div class="stat-label">Khusus Internal SIKUMP</div>
+          <div class="stat-label">Khusus SIKUMP</div>
           <div class="stat-number text-amber">{{ sisterStats.unlinked }}</div>
-          <div class="stat-desc">Dosen Lokal (Belum Terdaftar SISTER)</div>
+          <div class="stat-desc">Belum Terdaftar di SISTER</div>
         </div>
-        <div class="filter-pill" v-if="activeSisterFilter === 'unlinked'">Aktif</div>
+      </button>
+
+      <button
+        type="button"
+        class="sister-stat-card card-active"
+        :class="{ active: activeSisterFilter === 'active' }"
+        @click="activeSisterFilter = activeSisterFilter === 'active' ? 'all' : 'active'"
+      >
+        <div class="stat-icon-wrapper active-icon">
+          <span>✅</span>
+        </div>
+        <div class="stat-content">
+          <div class="stat-label">Dosen Aktif</div>
+          <div class="stat-number text-indigo">{{ sisterStats.aktif }}</div>
+          <div class="stat-desc">{{ sisterStats.nonAktif }} Tubel / Cuti / Non-Aktif</div>
+        </div>
+      </button>
+    </div>
+
+    <!-- Filter Toolbar -->
+    <div class="filter-toolbar glass-card">
+      <div class="filter-controls">
+        <input
+          v-model="search"
+          @input="handleSearch"
+          type="text"
+          placeholder="Cari Nama, NUPTK, NIDN, atau NIK..."
+          class="glass-input"
+        />
+        <select v-model="selectedProdi" class="glass-input">
+          <option value="">Semua Program Studi</option>
+          <option v-for="p in prodiOptions" :key="p" :value="p">{{ p }}</option>
+        </select>
+        <select v-model="selectedStatus" class="glass-input">
+          <option value="">Semua Status Keaktifan</option>
+          <option value="1">Aktif</option>
+          <option value="2">Tugas Belajar</option>
+          <option value="3">Izin Belajar</option>
+          <option value="4">Cuti</option>
+          <option value="5">Non-Aktif</option>
+        </select>
+        <select v-model="selectedEdu" class="glass-input">
+          <option value="">Semua Jenjang</option>
+          <option value="S3">S3 - Doktor</option>
+          <option value="S2">S2 - Magister</option>
+          <option value="S1">S1 - Sarjana</option>
+        </select>
+      </div>
+      <div class="filter-summary">
+        <span>Menampilkan <strong>{{ filteredEmployees.length }}</strong> dari {{ employees.length }} dosen</span>
+        <button
+          v-if="search || selectedProdi || selectedStatus || selectedEdu || activeSisterFilter !== 'all'"
+          type="button"
+          class="btn-reset-filter"
+          @click="resetFilters"
+        >
+          Reset Filter
+        </button>
       </div>
     </div>
 
@@ -346,7 +476,8 @@ const user = useUser()
 
     <div class="glass-card table-section">
       <template v-if="employeesData?.success">
-        <table class="premium-table" v-if="filteredEmployees.length > 0">
+        <div class="table-scroll" v-if="filteredEmployees.length > 0">
+        <table class="premium-table">
           <thead>
             <tr>
               <th>NUPTK / NIDN</th>
@@ -410,9 +541,10 @@ const user = useUser()
             </tr>
           </tbody>
         </table>
+        </div>
         <div v-else class="empty-state">
           <p>Data dosen tidak ditemukan untuk filter ini.</p>
-          <button v-if="activeSisterFilter !== 'all'" class="btn-reset-filter" @click="activeSisterFilter = 'all'">
+          <button type="button" class="btn-reset-filter" @click="resetFilters">
             Tampilkan Semua Dosen
           </button>
         </div>
@@ -427,35 +559,80 @@ const user = useUser()
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  margin-bottom: 2rem;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.75rem;
 }
 
-h1 { font-size: 2.2rem; font-weight: 900; margin-bottom: 0.25rem; color: #1e293b; }
+h1 { font-size: 2.1rem; font-weight: 900; margin-bottom: 0.25rem; color: #0f172a; }
 .subtitle { color: #64748b; font-weight: 500; }
 
-.action-group { display: flex; gap: 1rem; align-items: center; }
+.action-group { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
 
-.glass-input-lux {
-  background: white;
-  border: 1px solid var(--glass-border);
-  color: #1e293b;
-  padding: 0.85rem 1.25rem;
+.btn-export-csv {
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  padding: 0.8rem 1.2rem;
   border-radius: 12px;
-  outline: none;
-  width: 350px;
-  box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
-  transition: all 0.2s;
+  font-weight: 700;
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
 }
 
-.glass-input-lux:focus {
-  border-color: var(--primary);
-  box-shadow: 0 10px 15px -3px rgba(99, 102, 241, 0.1);
+.btn-export-csv:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+  transform: translateY(-1px);
 }
 
-.premium-table { width: 100%; border-collapse: collapse; }
-.premium-table th { text-align: left; padding: 1.2rem; color: #64748b; border-bottom: 2px solid var(--bg-main); font-size: 0.75rem; text-transform: uppercase; font-weight: 800; }
-.premium-table td { padding: 1.4rem 1.2rem; border-bottom: 1px solid #f1f5f9; color: #475569; }
-.name-cell { font-weight: 800; font-size: 1rem; color: #1e293b; }
+.filter-toolbar {
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.filter-controls {
+  display: grid;
+  grid-template-columns: 1.5fr repeat(3, 1fr);
+  gap: 0.75rem;
+}
+
+.filter-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.8rem;
+  color: #64748b;
+}
+
+.table-section { overflow: hidden; }
+.table-scroll { overflow-x: auto; }
+.premium-table { width: 100%; border-collapse: collapse; min-width: 960px; }
+.premium-table th {
+  text-align: left;
+  padding: 1rem 1.1rem;
+  color: #64748b;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.premium-table td {
+  padding: 1.05rem 1.1rem;
+  border-bottom: 1px solid #f1f5f9;
+  color: #475569;
+  vertical-align: middle;
+}
+.premium-table tbody tr:hover td {
+  background: #fafbff;
+}
+.name-cell { font-weight: 800; font-size: 0.94rem; color: #0f172a; }
 .btn-view { 
   display: inline-block;
   white-space: nowrap;
@@ -545,57 +722,63 @@ h1 { font-size: 2.2rem; font-weight: 900; margin-bottom: 0.25rem; color: #1e293b
 /* Stat Cards */
 .sister-stats-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 1.25rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
 }
 
 .sister-stat-card {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 1.25rem;
-  background: white;
-  padding: 1.25rem 1.5rem;
+  gap: 1rem;
+  background: #ffffff;
+  padding: 1.15rem 1.25rem;
   border-radius: 16px;
-  border: 2px solid transparent;
-  box-shadow: 0 4px 15px -2px rgba(0, 0, 0, 0.05);
+  border: 1.5px solid #e2e8f0;
+  text-align: left;
   cursor: pointer;
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   overflow: hidden;
 }
 
 .sister-stat-card:hover {
+  border-color: #c7d2fe;
   transform: translateY(-2px);
-  box-shadow: 0 10px 20px -3px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 10px 24px -10px rgba(79, 70, 229, 0.18);
 }
 
 .sister-stat-card.active {
   border-color: #4f46e5;
-  background: linear-gradient(to bottom, #ffffff, #f8fafc);
-  box-shadow: 0 10px 25px -5px rgba(79, 70, 229, 0.15);
+  background: #fafaff;
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
 }
 
 .stat-icon-wrapper {
-  width: 54px;
-  height: 54px;
-  border-radius: 14px;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.7rem;
+  font-size: 1.35rem;
   flex-shrink: 0;
 }
 
-.total-icon {
-  background: rgba(99, 102, 241, 0.12);
+.total-icon { background: #eef2ff; }
+.synced-icon { background: #ecfdf5; }
+.unlinked-icon { background: #fffbeb; }
+.active-icon { background: #eef2ff; }
+.text-indigo { color: #4f46e5; }
+
+@media (max-width: 1024px) {
+  .sister-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filter-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-.synced-icon {
-  background: rgba(16, 185, 129, 0.14);
-}
-
-.unlinked-icon {
-  background: rgba(245, 158, 11, 0.14);
+@media (max-width: 640px) {
+  .sister-stats-grid { grid-template-columns: 1fr; }
+  .filter-controls { grid-template-columns: 1fr; }
 }
 
 .stat-content {
