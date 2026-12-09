@@ -293,7 +293,10 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    return { success: true, data: employees }
+    const safeEmployees = JSON.parse(
+      JSON.stringify(employees, (_, v) => (typeof v === 'bigint' ? Number(v) : v))
+    )
+    return { success: true, data: safeEmployees }
   } catch (error: any) {
     console.error('API Error:', error)
     return { success: false, message: error.message || 'Server Internal Error' }
