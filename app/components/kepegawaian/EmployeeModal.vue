@@ -44,6 +44,19 @@ const bureaus = computed(() => biroData.value?.data || [])
 const prodis = computed(() => prodiData.value?.data || [])
 
 const isEdit = computed(() => !!props.employee)
+const nikHasSpace = computed(() => /\s/.test(form.value.nik || ''))
+const nikError = computed(() => {
+  if (!isEdit.value && nikHasSpace.value) {
+    return 'NIK tidak boleh mengandung spasi.'
+  }
+  return ''
+})
+
+const handleNikKeydown = (e: KeyboardEvent) => {
+  if (e.key === ' ' || e.code === 'Space') {
+    e.preventDefault()
+  }
+}
 
 // Sync form for Edit Mode
 watch(() => props.show, (newVal) => {
@@ -73,7 +86,12 @@ watch(() => props.show, (newVal) => {
 
 const handleSubmit = async () => {
   if (!form.value.nik || !form.value.nama) return
+  if (!isEdit.value && /\s/.test(form.value.nik)) {
+    alert.value = { show: true, message: 'NIK tidak boleh mengandung spasi.', type: 'error' }
+    return
+  }
 
+  alert.value.show = false
   loading.value = true
   try {
     const targetNik = (form.value.nik || props.employee?.nik || '') as string
@@ -102,7 +120,7 @@ const handleSubmit = async () => {
       alert.value = { show: true, message: response.message || 'Terjadi kesalahan sistem', type: 'error' }
     }
   } catch (e: any) {
-    alert.value = { show: true, message: 'Gagal menghubungi server. Pastikan koneksi stabil.', type: 'error' }
+    alert.value = { show: true, message: e?.data?.statusMessage || e?.data?.message || 'Gagal menghubungi server. Pastikan koneksi stabil.', type: 'error' }
   } finally {
     loading.value = false
   }
@@ -154,7 +172,18 @@ const parseLegacyDate = (dateStr: string) => {
             <div class="form-grid">
               <div class="form-group">
                 <label>Nomor Induk Karyawan (NIK) *</label>
-                <input v-model="form.nik" type="text" class="glass-input" :disabled="isEdit" required />
+                <input
+                  v-model="form.nik"
+                  type="text"
+                  :class="['glass-input', { 'input-error': !!nikError }]"
+                  :disabled="isEdit"
+                  placeholder="Contoh: 991810926201002 (tanpa spasi)"
+                  pattern="^\S+$"
+                  title="NIK tidak boleh mengandung spasi"
+                  @keydown="handleNikKeydown"
+                  required
+                />
+                <span v-if="nikError" class="field-error">{{ nikError }}</span>
               </div>
               <div class="form-group">
                 <label>Nama Lengkap & Gelar *</label>
@@ -260,7 +289,7 @@ const parseLegacyDate = (dateStr: string) => {
 
             <div class="modal-footer">
               <button type="button" @click="emit('close')" class="btn-ghost">Batal</button>
-              <button type="submit" :disabled="loading" class="btn-primary">
+              <button type="submit" :disabled="loading || !!nikError" class="btn-primary">
                 {{ loading ? 'Memproses...' : (isEdit ? 'Simpan Perubahan' : 'Daftarkan Pegawai') }}
               </button>
             </div>
@@ -281,6 +310,8 @@ const parseLegacyDate = (dateStr: string) => {
 .form-group label { font-size: 0.7rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; }
 .glass-input { background: rgba(255, 255, 255, 0.9); border: 1px solid var(--glass-border); color: #1e293b; padding: 0.75rem; border-radius: 0.75rem; outline: none; }
 .glass-input:focus { border-color: var(--primary); }
+.glass-input.input-error { border-color: #ef4444; box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.2); }
+.field-error { color: #f87171; font-size: 0.78rem; font-weight: 600; }
 .modal-footer { margin-top: 2rem; display: flex; justify-content: flex-end; gap: 1rem; }
 .btn-primary { background: var(--primary); color: white; padding: 0.75rem 2rem; border-radius: 0.75rem; border: none; font-weight: 700; cursor: pointer; }
 .btn-ghost { background: transparent; color: var(--text-muted); border: none; cursor: pointer; font-weight: 600; }

@@ -44,6 +44,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'NIK dan Nama wajib diisi' })
   }
 
+  if (/\s/.test(nik)) {
+    throw createError({ statusCode: 400, statusMessage: 'NIK tidak boleh mengandung spasi' })
+  }
+
   // Rename file once we have NIK if needed, but timestamp is fine
   const ktpFinalName = upload_ktp_name ? `${nik}_ktp_${upload_ktp_name}` : null
   if (upload_ktp_name && ktpFinalName) {

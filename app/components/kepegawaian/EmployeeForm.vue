@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 const props = defineProps<{
   show: boolean
 }>()
@@ -20,8 +20,19 @@ const form = ref({
 
 const loading = ref(false)
 const error = ref('')
+const nikError = computed(() => /\s/.test(form.value.nik || '') ? 'NIK tidak boleh mengandung spasi.' : '')
+
+const handleNikKeydown = (e: KeyboardEvent) => {
+  if (e.key === ' ' || e.code === 'Space') {
+    e.preventDefault()
+  }
+}
 
 const handleSubmit = async () => {
+  if (/\s/.test(form.value.nik || '')) {
+    error.value = 'NIK tidak boleh mengandung spasi.'
+    return
+  }
   loading.value = true
   error.value = ''
   
@@ -70,7 +81,17 @@ const handleSubmit = async () => {
         <div class="form-grid">
           <div class="form-group">
             <label>NIK</label>
-            <input v-model="form.nik" type="text" required class="glass-input" placeholder="Masukkan NIK" />
+            <input
+              v-model="form.nik"
+              type="text"
+              required
+              :class="['glass-input', { 'input-error': !!nikError }]"
+              placeholder="Masukkan NIK (tanpa spasi)"
+              pattern="^\S+$"
+              title="NIK tidak boleh mengandung spasi"
+              @keydown="handleNikKeydown"
+            />
+            <span v-if="nikError" class="field-error">{{ nikError }}</span>
           </div>
           <div class="form-group">
             <label>Nama Lengkap</label>
@@ -116,7 +137,7 @@ const handleSubmit = async () => {
 
         <div class="modal-footer">
           <button type="button" @click="emit('close')" class="btn-secondary">Batal</button>
-          <button type="submit" :disabled="loading" class="btn-primary">
+          <button type="submit" :disabled="loading || !!nikError" class="btn-primary">
             {{ loading ? 'Menyimpan...' : 'Simpan Data' }}
           </button>
         </div>
@@ -200,6 +221,17 @@ const handleSubmit = async () => {
 
 .glass-input:focus {
   border-color: var(--primary);
+}
+
+.glass-input.input-error {
+  border-color: #ef4444;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.2);
+}
+
+.field-error {
+  color: #ef4444;
+  font-size: 0.78rem;
+  font-weight: 600;
 }
 
 .modal-footer {
