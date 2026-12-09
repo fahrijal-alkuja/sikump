@@ -1,25 +1,97 @@
 /* GLOBAL TOKENS & RESET */
 :root {
-  --primary: #6366f1;
-  --primary-hover: #4f46e5;
+  --primary: #4f46e5;
+  --primary-hover: #4338ca;
   --secondary: #10b981;
   --accent: #f59e0b;
+  --danger: #ef4444;
+  --bg-main: #f8fafc;
   --bg-dark: #0f172a;
-  --glass-bg: rgba(255, 255, 255, 0.85);
-  --glass-border: rgba(255, 255, 255, 0.1);
-  --text-main: #1e293b;
+  --surface: #ffffff;
+  --glass-bg: rgba(255, 255, 255, 0.96);
+  --glass-border: #e2e8f0;
+  --input-bg: #f8fafc;
+  --input-border: #cbd5e1;
+  --ring-primary: rgba(79, 70, 229, 0.16);
+  --text-main: #0f172a;
   --text-muted: #64748b;
-  --card-shadow: 0 10px 30px -10px rgba(0,0,0,0.1);
+  --card-shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.08);
+  --modal-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.25);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
 }
 
 body {
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   background-color: var(--bg-main);
+  color: var(--text-main);
 }
 
-h1, h2, h3, .brand-text {
+h1, h2, h3, h4, .brand-text {
   font-family: 'Outfit', sans-serif;
+}
+
+/* SHARED CLEAN ENTERPRISE CARD & INPUTS */
+.glass-card {
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
+  box-shadow: var(--card-shadow);
+}
+
+.glass-input {
+  width: 100%;
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  color: var(--text-main);
+  padding: 0.7rem 0.95rem;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.glass-input:hover:not(:disabled) {
+  border-color: #94a3b8;
+}
+
+.glass-input:focus {
+  background: #ffffff;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--ring-primary);
+}
+
+.glass-input:disabled {
+  background: #f1f5f9;
+  color: #64748b;
+  cursor: not-allowed;
+}
+
+input[type="file"].glass-input {
+  padding: 0.5rem 0.75rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+input[type="file"].glass-input::file-selector-button {
+  background: #eef2ff;
+  color: var(--primary);
+  border: 1px solid #c7d2fe;
+  border-radius: 8px;
+  padding: 0.35rem 0.75rem;
+  margin-right: 0.75rem;
+  font-weight: 600;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+input[type="file"].glass-input::file-selector-button:hover {
+  background: #e0e7ff;
 }
 
 /* UI Buttons & Animations */

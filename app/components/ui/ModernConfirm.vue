@@ -1,5 +1,14 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 const { confirmState, closeConfirm } = useAlert()
+
+const isDestructive = computed(() => {
+  const title = (confirmState.value.title || '').toLowerCase()
+  const msg = (confirmState.value.message || '').toLowerCase()
+  return title.includes('hapus') || title.includes('delete') || msg.includes('hapus')
+})
+
+const confirmLabel = computed(() => (isDestructive.value ? 'Ya, Hapus' : 'Ya, Lanjutkan'))
 
 const handleConfirm = () => {
   if (confirmState.value.onConfirm) confirmState.value.onConfirm()
@@ -12,13 +21,17 @@ const handleConfirm = () => {
     <transition name="fade">
       <div v-if="confirmState.show" class="confirm-overlay" @click.self="closeConfirm">
         <div class="confirm-card glass-card">
-          <div class="confirm-icon">⚠️</div>
-          <h3>{{ confirmState.title || 'Konfirmasi Hapus' }}</h3>
-          <p>{{ confirmState.message || 'Apakah Anda yakin ingin menghapus data ini? Tindakan ini tidak dapat dibatalkan.' }}</p>
+          <div :class="['confirm-icon-badge', isDestructive ? 'badge-danger' : 'badge-primary']">
+            {{ isDestructive ? '⚠️' : '🏛️' }}
+          </div>
+          <h3>{{ confirmState.title || 'Konfirmasi' }}</h3>
+          <p>{{ confirmState.message || 'Apakah Anda yakin ingin melanjutkan tindakan ini?' }}</p>
           
           <div class="confirm-actions">
-            <button @click="closeConfirm" class="btn-cancel">Batal</button>
-            <button @click="handleConfirm" class="btn-confirm">Ya, Hapus</button>
+            <button type="button" @click="closeConfirm" class="btn-cancel">Batal</button>
+            <button type="button" @click="handleConfirm" :class="['btn-confirm', isDestructive ? 'is-danger' : 'is-primary']">
+              {{ confirmLabel }}
+            </button>
           </div>
         </div>
       </div>
@@ -29,38 +42,52 @@ const handleConfirm = () => {
 <style scoped>
 .confirm-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background: rgba(255, 255, 255, 0.4);
-  backdrop-filter: blur(12px);
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 1rem;
   z-index: 9999;
 }
 
 .confirm-card {
-  width: 90%;
-  max-width: 400px;
-  padding: 2.5rem;
+  width: 100%;
+  max-width: 440px;
+  padding: 2rem;
   text-align: center;
-  background: #fff;
-  border: 1px solid rgba(0, 0, 0, 0.05);
-  border-radius: 1.5rem;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.1);
-  animation: scaleUp 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 20px;
+  box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.25);
+  animation: scaleUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes scaleUp {
-  from { opacity: 0; transform: scale(0.9); }
+  from { opacity: 0; transform: scale(0.94); }
   to { opacity: 1; transform: scale(1); }
 }
 
-.confirm-icon {
-  font-size: 3rem;
-  margin-bottom: 1rem;
+.confirm-icon-badge {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  margin: 0 auto 1.15rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.65rem;
+}
+
+.badge-danger {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+}
+
+.badge-primary {
+  background: #eef2ff;
+  border: 1px solid #c7d2fe;
 }
 
 h3 {
@@ -101,15 +128,26 @@ p {
   background: #e2e8f0;
 }
 
-.btn-confirm {
+.btn-confirm.is-danger {
   background: #ef4444;
   color: #fff;
-  box-shadow: 0 4px 15px rgba(239, 68, 68, 0.3);
+  box-shadow: 0 4px 14px rgba(239, 68, 68, 0.28);
 }
 
-.btn-confirm:hover {
+.btn-confirm.is-danger:hover {
   background: #dc2626;
-  transform: translateY(-2px);
+  transform: translateY(-1px);
+}
+
+.btn-confirm.is-primary {
+  background: linear-gradient(135deg, #4f46e5, #4338ca);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(79, 70, 229, 0.28);
+}
+
+.btn-confirm.is-primary:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
 }
 
 .fade-enter-active, .fade-leave-active { transition: opacity 0.3s; }

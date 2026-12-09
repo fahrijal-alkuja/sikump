@@ -295,5 +295,5 @@ const handleDelete = (table: string, id: number) => {
 .btn-edit-icon, .btn-del-icon { background: none; border: none; cursor: pointer; font-size: 1.1rem; }
 .btn-del-icon { color: #ef4444; font-size: 1.4rem; }
 
-.dark-option { background: #0f172a; color: #fff; }
+.dark-option { background: #ffffff; color: #0f172a; }
 </style>
