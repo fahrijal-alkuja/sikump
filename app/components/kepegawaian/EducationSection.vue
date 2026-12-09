@@ -11,10 +11,11 @@ const emit = defineEmits(['refresh'])
 
 const getJenjangName = (id: number) => {
   const map: Record<number, string> = {
-    1: 'SD', 2: 'SMP', 3: 'SMA', 4: 'S1', 5: 'S2', 6: 'S3', 
+    1: 'SD', 2: 'SMP', 3: 'SMA', 4: 'S1', 5: 'S2', 6: 'S3',
+    8: 'MI', 9: 'MTs', 10: 'MA',
     11: 'D1', 12: 'D2', 13: 'D3', 14: 'D4', 21: 'Profesi'
   }
-  return map[id] || 'Lainnya'
+  return map[Number(id)] || 'Lainnya'
 }
 
 const isFormOpen = ref(false)
@@ -163,11 +164,20 @@ const handleSyncSister = async () => {
           <div class="form-group">
             <label>Jenjang</label>
             <select v-model="form.id_pendidikan" class="glass-input">
+              <option :value="1">SD - Sekolah Dasar</option>
+              <option :value="8">MI - Madrasah Ibtidaiyah</option>
+              <option :value="2">SMP - Sekolah Menengah Pertama</option>
+              <option :value="9">MTs - Madrasah Tsanawiyah</option>
+              <option :value="3">SMA / SMK - Sekolah Menengah Atas</option>
+              <option :value="10">MA - Madrasah Aliyah</option>
+              <option :value="11">D1 - Diploma I</option>
+              <option :value="12">D2 - Diploma II</option>
+              <option :value="13">D3 - Diploma III</option>
+              <option :value="14">D4 - Diploma IV</option>
               <option :value="4">S1 - Sarjana</option>
+              <option :value="21">Profesi - Pendidikan Profesi</option>
               <option :value="5">S2 - Magister</option>
               <option :value="6">S3 - Doktor</option>
-              <option :value="3">D3 - Diploma</option>
-              <option :value="1">SMA / Sederajat</option>
             </select>
           </div>
           <div class="form-group">
