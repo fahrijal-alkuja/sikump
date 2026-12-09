@@ -7,6 +7,19 @@ const props = defineProps<{
 
 const emit = defineEmits(['close'])
 
+const safeFileUrl = computed(() => {
+  if (!props.fileUrl) return ''
+  const lastSlash = props.fileUrl.lastIndexOf('/')
+  if (lastSlash === -1) return encodeURIComponent(props.fileUrl)
+  const dir = props.fileUrl.slice(0, lastSlash + 1)
+  const filename = props.fileUrl.slice(lastSlash + 1)
+  try {
+    return dir + encodeURIComponent(decodeURIComponent(filename))
+  } catch {
+    return dir + encodeURIComponent(filename)
+  }
+})
+
 const isImage = computed(() => {
   const ext = props.fileUrl.split('.').pop()?.toLowerCase()
   return ['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext || '')
@@ -27,18 +40,18 @@ const isPdf = computed(() => {
         </div>
         <div class="modal-body">
           <div v-if="isImage" class="preview-container">
-            <img :src="fileUrl" alt="Preview" class="full-preview" />
+            <img :src="safeFileUrl" alt="Preview" class="full-preview" />
           </div>
           <div v-else-if="isPdf" class="preview-container relative">
-            <iframe :src="fileUrl" class="pdf-frame"></iframe>
+            <iframe :src="safeFileUrl" class="pdf-frame"></iframe>
             <div class="pdf-fallback">
                <p>Jika dokumen tidak muncul, silakan klik tombol di bawah:</p>
-               <a :href="fileUrl" target="_blank" class="btn-fallback">Buka Dokumen di Tab Baru</a>
+               <a :href="safeFileUrl" target="_blank" class="btn-fallback">Buka Dokumen di Tab Baru</a>
             </div>
           </div>
           <div v-else class="unsupported">
              <p>File ini tidak mendukung preview langsung.</p>
-             <a :href="fileUrl" download class="btn-primary">Download File</a>
+             <a :href="safeFileUrl" download class="btn-primary">Download File</a>
           </div>
         </div>
       </div>
